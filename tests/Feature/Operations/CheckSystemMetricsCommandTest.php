@@ -3,6 +3,7 @@
 use App\Domains\Sources\Models\Source;
 use App\Domains\Sources\Models\SourceItem;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -60,4 +61,22 @@ test('monitor reads queue depth and oldest job age from the queue connection', f
         ->expectsOutputToContain('Queue depth high: 1200 pending jobs')
         ->expectsOutputToContain('Oldest job age critical: 4000s in queue')
         ->assertSuccessful();
+});
+
+test('monitor sends stalled crawlers to telegram once a day, skipping manual sources', function () {
+    config(['sponsorship.telegram.bot_token' => 'bot', 'sponsorship.telegram.chat_id' => '42', 'inertia.ssr.enabled' => false]);
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true])]);
+    Source::factory()->create(['name' => 'Kaskus Macet']);
+    Source::factory()->create(['key' => 'manual_x', 'name' => 'Panen Manual']);
+
+    $this->artisan('monitor:metrics')->assertSuccessful();
+    $this->artisan('monitor:metrics')->assertSuccessful();
+
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($request) => str_contains($request['text'], 'Kaskus Macet') && ! str_contains($request['text'], 'Panen Manual'));
+
+    $this->travel(25)->hours();
+    $this->artisan('monitor:metrics')->assertSuccessful();
+
+    Http::assertSentCount(2);
 });

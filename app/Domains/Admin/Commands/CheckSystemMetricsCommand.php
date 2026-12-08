@@ -44,6 +44,7 @@ class CheckSystemMetricsCommand extends Command
     public function handle(): int
     {
         $alerts = [];
+        $crawlerAlerts = [];
         $metrics = [];
         $now = CarbonImmutable::now();
         $oneDayAgo = $now->subDay();
@@ -142,12 +143,12 @@ class CheckSystemMetricsCommand extends Command
                 $metrics[] = ["Crawl Preflight Success: {$source->name}", "{$rate}% ({$healthyLogs}/{$totalLogs})"];
 
                 if ($rate < 75.0) {
-                    $alerts[] = "Crawl preflight success low for {$source->name}: {$rate}%";
+                    $alerts[] = $crawlerAlerts[$source->id] = "Crawl preflight success low for {$source->name}: {$rate}%";
                 }
             } else {
                 $metrics[] = ["Crawl Preflight Status: {$source->name}", $source->health_state->value];
                 if (! $source->health_state->isOperational()) {
-                    $alerts[] = "Source {$source->name} is not operational: {$source->health_state->value}";
+                    $alerts[] = $crawlerAlerts[$source->id] = "Source {$source->name} is not operational: {$source->health_state->value}";
                 }
             }
         }
@@ -194,7 +195,7 @@ class CheckSystemMetricsCommand extends Command
         // keeps bouncing (a quarantined FlareSolverr slot silenced 9 sources for 4 days, Oct 2026)
         // or a listing URL starts returning 404, so judge by output, not by state.
         $staleCutoff = $now->subHours(self::STALE_SOURCE_HOURS);
-        $operationalSources = Source::query()->operational()->get(['id', 'name']);
+        $operationalSources = Source::query()->operational()->get(['id', 'key', 'name']);
         $producing = SourceItem::query()
             ->whereIn('source_id', $operationalSources->pluck('id'))
             ->where('created_at', '>=', $staleCutoff)
@@ -202,8 +203,12 @@ class CheckSystemMetricsCommand extends Command
             ->pluck('source_id');
 
         foreach ($operationalSources->whereNotIn('id', $producing) as $source) {
-            $alerts[] = "Source {$source->name} produced no new items in ".self::STALE_SOURCE_HOURS.'h';
+            $alerts[] = $crawlerAlerts[$source->id] = "Source {$source->name} produced no new items in ".self::STALE_SOURCE_HOURS.'h';
         }
+
+        // Manual harvest sources have no crawler, so their silence is not worth a message.
+        $manualIds = $sources->filter(fn (Source $source) => str_starts_with($source->key, 'manual_'))->pluck('id')->all();
+        $this->notifyTelegram(array_diff_key($crawlerAlerts, array_flip($manualIds)));
 
         // 7. Backup freshness: a failed nightly backup:database leaves no other trace.
         $backups = File::glob(storage_path('app/backups/db_backup_*.enc'));
@@ -235,5 +240,41 @@ class CheckSystemMetricsCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * One digest on the sponsorship bot. A source stays quiet for a day after it was reported.
+     *
+     * @param  array<int, string>  $crawlerAlerts  keyed by source id
+     */
+    private function notifyTelegram(array $crawlerAlerts): void
+    {
+        $botToken = trim((string) config('sponsorship.telegram.bot_token'));
+        $chatId = trim((string) config('sponsorship.telegram.chat_id'));
+        $unreported = array_filter(
+            $crawlerAlerts,
+            fn (int $sourceId) => ! Cache::has("crawler:alert:{$sourceId}"),
+            ARRAY_FILTER_USE_KEY
+        );
+
+        if ($botToken === '' || $chatId === '' || $unreported === [] || app()->environment('local')) {
+            return;
+        }
+
+        try {
+            Http::connectTimeout(3)->timeout(5)->post("https://api.telegram.org/bot{$botToken}/sendMessage", [
+                'chat_id' => $chatId,
+                'text' => "⚠️ SuaraNetijen | Crawler ngadat\n- ".implode("\n- ", $unreported),
+                'disable_web_page_preview' => true,
+            ])->throw();
+        } catch (\Throwable $e) {
+            Log::warning('crawler.alert_not_sent', ['error' => str_replace($botToken, '***', $e->getMessage())]);
+
+            return;
+        }
+
+        foreach (array_keys($unreported) as $sourceId) {
+            Cache::put("crawler:alert:{$sourceId}", true, now()->addDay());
+        }
     }
 }
