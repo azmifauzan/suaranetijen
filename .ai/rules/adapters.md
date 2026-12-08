@@ -59,3 +59,6 @@ phpBB (SerayaMotor) never returns an empty page past the end: any start= beyond 
 
 ## Detik page size cap and LowEndTalk /pN paging
 Detik comment GraphQL rejects size > 10 with HTTP 200 + errors "size is too large" and data.search null; a rejected query must throw, never read as "no comments" (a month of empty fetches, Nov-Dec 2026). LowEndTalk (Vanilla) pages as /pN, ignores ?page=N, and 404s past the last page: rotate category and restart at page 1.
+
+## Redeploying a crawl worker must reset its FlareSolverr slot
+Recreating a worker mid-render orphans flaresolverr:in-flight:<instance>:<slot>, which silences every FlareSolverr source on that host (10 Nov and 8 Dec 2026). On every worker deploy: horizon:terminate, stop worker and sidecar, clear that instance's in-flight/session/cooldown keys, start the sidecar, then recreate the worker (docs/16 recovery).
