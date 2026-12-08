@@ -542,6 +542,19 @@ abstract class AbstractHttpSourceAdapter implements SourceAdapter
 
         $documents = $endOfFeed ? [] : $this->parseFeedDocuments($response->body(), $cursor->sourceKey);
         $nextPage = $documents === [] && $page > 1 ? 1 : $page + 1;
+        $lastExternalId = $documents !== [] ? end($documents)->externalId : $cursor->lastExternalId;
+        $hasMore = $documents !== [];
+
+        // New posts only appear on page 1, and an archive walk takes days to come back to it.
+        if ($page > 1 && $hasMore) {
+            $head = $this->request($feedUrl);
+            $head->throw();
+            $byId = [];
+            foreach ([...$this->parseFeedDocuments($head->body(), $cursor->sourceKey), ...$documents] as $document) {
+                $byId[$document->externalId] = $document;
+            }
+            $documents = array_values($byId);
+        }
 
         return new DiscoveryBatch(
             documents: $documents,
@@ -549,11 +562,11 @@ abstract class AbstractHttpSourceAdapter implements SourceAdapter
                 sourceKey: $cursor->sourceKey,
                 cursorKey: $cursor->cursorKey,
                 cursorValue: 'page_'.$nextPage,
-                lastExternalId: $documents !== [] ? end($documents)->externalId : $cursor->lastExternalId,
+                lastExternalId: $lastExternalId,
                 lastCrawledAt: now()->toImmutable(),
                 metadata: ['page' => $nextPage, 'feed_url' => $feedUrl]
             ),
-            hasMore: $documents !== []
+            hasMore: $hasMore
         );
     }
 

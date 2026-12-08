@@ -42,7 +42,7 @@ it('runs the Mojok adapter through preflight, feed discovery, fetch, and extract
 it('paginates the Mojok feed with paged= instead of page=, which WordPress ignores for feeds', function () {
     Http::preventStrayRequests();
     Http::fake(function (Request $request) {
-        if ($request->url() === 'https://mojok.co/esai/feed?paged=2') {
+        if (in_array($request->url(), ['https://mojok.co/esai/feed', 'https://mojok.co/esai/feed?paged=2'], true)) {
             return Http::response(mojokFixture('feed.xml'));
         }
 

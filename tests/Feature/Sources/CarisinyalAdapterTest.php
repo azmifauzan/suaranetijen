@@ -63,7 +63,7 @@ it('returns no opinions for an article with no comments', function () {
 it('paginates the Carisinyal feed with paged= instead of page=, which WordPress ignores for feeds', function () {
     Http::preventStrayRequests();
     Http::fake(function (Request $request) {
-        if ($request->url() === 'https://carisinyal.com/feed?paged=2') {
+        if (in_array($request->url(), ['https://carisinyal.com/feed', 'https://carisinyal.com/feed?paged=2'], true)) {
             return Http::response(carisinyalFixture('feed.xml'));
         }
 
