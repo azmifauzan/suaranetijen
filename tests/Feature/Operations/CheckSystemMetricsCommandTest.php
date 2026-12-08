@@ -80,3 +80,8 @@ test('monitor sends stalled crawlers to telegram once a day, skipping manual sou
 
     Http::assertSentCount(2);
 });
+
+test('the test suite never holds the real telegram bot', function () {
+    expect(config('sponsorship.telegram.bot_token'))->toBe('')
+        ->and(config('sponsorship.telegram.chat_id'))->toBe('');
+});
