@@ -62,7 +62,7 @@ return [
     'detik' => [
         'base_url' => env('DETIK_BASE_URL', 'https://www.detik.com'),
         'comment_api_url' => env('DETIK_COMMENT_API_URL', 'https://apicomment.detik.com/graphql'),
-        'max_comment_pages' => (int) env('DETIK_MAX_COMMENT_PAGES', 3),
+        'max_comment_pages' => (int) env('DETIK_MAX_COMMENT_PAGES', 6),
         'desks' => [
             'https://oto.detik.com/motor/sitemap_news.xml',
             'https://wolipop.detik.com/fashion/sitemap_news.xml',

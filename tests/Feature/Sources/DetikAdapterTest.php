@@ -168,3 +168,23 @@ it('resolves the Detik adapter through the source registry', function () {
     expect($registry->resolve($source))->toBeInstanceOf(DetikAdapter::class)
         ->and($registry->resolve($source))->toBeInstanceOf(SourceAdapter::class);
 });
+
+it('asks Detik for at most ten comments per page, the most its API accepts', function () {
+    Http::fake([
+        'https://apicomment.detik.com/graphql' => Http::response(detikFixture('graphql_page2.json')),
+        '*' => Http::response(detikFixture('article_inline.html')),
+    ]);
+
+    (new DetikAdapter)->fetch(new SourceDocumentRef('detik', '8649432', 'https://oto.detik.com/motor/d-8649432/a'));
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'POST' && $request['variables']['size'] === 10);
+});
+
+it('fails the fetch when the Detik comment API rejects the query instead of storing no comments', function () {
+    Http::fake([
+        'https://apicomment.detik.com/graphql' => Http::response(['errors' => [['message' => 'size is too large']], 'data' => ['search' => null]]),
+        '*' => Http::response(detikFixture('article_inline.html')),
+    ]);
+
+    (new DetikAdapter)->fetch(new SourceDocumentRef('detik', '8649432', 'https://oto.detik.com/motor/d-8649432/a'));
+})->throws(RuntimeException::class, 'size is too large');

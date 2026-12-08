@@ -3,6 +3,7 @@
 use App\Http\Ssr\TimeoutHttpGateway;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Inertia\Ssr\Gateway;
@@ -59,4 +60,15 @@ test('the health check is bounded and reports an unreachable server as unhealthy
 
     expect(app(HttpGateway::class)->isHealthy())->toBeFalse()
         ->and($seen['timeout'])->toBe(2.0);
+});
+
+test('the ssr failure counter covers only the last day', function () {
+    event(new SsrRenderFailed(['component' => 'Home', 'url' => '/'], 'timeout'));
+    event(new SsrRenderFailed(['component' => 'Home', 'url' => '/'], 'timeout'));
+
+    expect(Cache::get('ssr:failures_count_24h'))->toBe(2);
+
+    $this->travel(25)->hours();
+
+    expect(Cache::get('ssr:failures_count_24h'))->toBeNull();
 });

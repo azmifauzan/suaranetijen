@@ -488,3 +488,24 @@ it('resolves every wave two adapter through the source registry', function () {
             ->and($registry->resolve($source))->toBeInstanceOf(SourceAdapter::class);
     }
 });
+
+it('pages LowEndTalk with /pN and moves to the next category past the last page', function () {
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://lowendtalk.com/categories/reviews/p2' => Http::response('<a href="/discussion/1/pinned">pinned</a>', 404),
+        'https://lowendtalk.com/categories/outages' => Http::response(waveTwoSourceFixture('lowendtalk', 'listing.html')),
+    ]);
+
+    $adapter = new LowEndTalkAdapter;
+    $pastEnd = $adapter->discover(new CrawlCursor('lowendtalk', metadata: [
+        'category_urls' => ['https://lowendtalk.com/categories/reviews', 'https://lowendtalk.com/categories/outages'],
+        'category_index' => 0,
+        'page' => 2,
+    ]));
+    $next = $adapter->discover($pastEnd->nextCursor);
+
+    expect($pastEnd->documents)->toBe([])
+        ->and($pastEnd->nextCursor->cursorValue)->toBe('page_1')
+        ->and($pastEnd->nextCursor->metadata['category_index'])->toBe(1)
+        ->and($next->documents)->toHaveCount(2);
+});

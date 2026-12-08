@@ -56,3 +56,6 @@ A parseable FlareSolverr reply with status=error (tab crashed, "Error solving th
 
 ## Forum pagination end and IndoForum botguard: what the site actually returns
 phpBB (SerayaMotor) never returns an empty page past the end: any start= beyond the last page renders the last page again, so "empty page means exhausted" never fires and the cursor sat on forum 64 page 613 of 65 for weeks. Detect the end from the page's own "Page X of Y". IndoForum's botguard answers the first visit of a FlareSolverr session with a "Validating browser…" page and passes the next request in that session (measured 2 Nov 2026), so IndoForumAdapter::request() retries once on that title. FlareSolverr reports status 200 for an origin error page (Kaskus /komunitas returned nginx "504 Gateway Time-out" for everyone on 2 Nov 2026), so an empty Kaskus listing can be an outage, not an end.
+
+## Detik page size cap and LowEndTalk /pN paging
+Detik comment GraphQL rejects size > 10 with HTTP 200 + errors "size is too large" and data.search null; a rejected query must throw, never read as "no comments" (a month of empty fetches, Nov-Dec 2026). LowEndTalk (Vanilla) pages as /pN, ignores ?page=N, and 404s past the last page: rotate category and restart at page 1.

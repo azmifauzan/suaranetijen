@@ -80,6 +80,8 @@ class AppServiceProvider extends ServiceProvider
 
             try {
                 Cache::put('ssr:last_failed_at', now()->toIso8601String(), 86400);
+                // add() sets the expiry once, so the count restarts every 24 hours.
+                Cache::add('ssr:failures_count_24h', 0, 86400);
                 Cache::increment('ssr:failures_count_24h');
             } catch (\Throwable) {
             }

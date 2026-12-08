@@ -42,29 +42,42 @@ class LowEndTalkAdapter extends AbstractHttpSourceAdapter
         }
 
         $page = max(1, (int) ($cursor->metadata['page'] ?? 1));
-        $response = $this->request($this->pageUrl($categoryUrl, $page));
-        $response->throw();
-        $documents = $this->parseHtmlDocumentLinks(
-            $response->body(),
-            $cursor->sourceKey,
-            $categoryUrl,
-            '~/(?:discussion|topic)/~i'
-        );
+        // Vanilla pages as /pN and ignores ?page=N. Past the last page it answers 404.
+        $response = $this->request($page > 1 ? rtrim($categoryUrl, '/')."/p{$page}" : $categoryUrl);
+        $documents = [];
+
+        if ($response->status() !== 404) {
+            $response->throw();
+            $documents = $this->parseHtmlDocumentLinks(
+                $response->body(),
+                $cursor->sourceKey,
+                $categoryUrl,
+                '~/(?:discussion|topic)/~i'
+            );
+        }
+
+        $nextPage = $page + 1;
+        $nextCategoryIndex = $categoryIndex;
+
+        if ($documents === []) {
+            $nextPage = 1;
+            $nextCategoryIndex = ($categoryIndex + 1) % count($categoryUrls);
+        }
 
         return new DiscoveryBatch(
             documents: $documents,
             nextCursor: new CrawlCursor(
                 sourceKey: $cursor->sourceKey,
                 cursorKey: $cursor->cursorKey,
-                cursorValue: 'page_'.($page + 1),
+                cursorValue: 'page_'.$nextPage,
                 lastExternalId: $documents !== [] ? end($documents)->externalId : $cursor->lastExternalId,
                 lastCrawledAt: now()->toImmutable(),
                 metadata: [
                     ...$cursor->metadata,
                     'category_urls' => $categoryUrls,
-                    'category_index' => $categoryIndex,
-                    'category_url' => $categoryUrl,
-                    'page' => $page + 1,
+                    'category_index' => $nextCategoryIndex,
+                    'category_url' => $categoryUrls[$nextCategoryIndex],
+                    'page' => $nextPage,
                 ]
             ),
             hasMore: $documents !== []

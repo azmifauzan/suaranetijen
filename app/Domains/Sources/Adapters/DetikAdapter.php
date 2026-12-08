@@ -101,8 +101,10 @@ class DetikAdapter extends AbstractHttpSourceAdapter
             for ($page = 1; $page <= $maxPages; $page++) {
                 $commentResponse = $this->postCommentSearch($ref->canonicalUrl, $idArtikel, $page);
                 $search = $commentResponse->json('data.search');
+                // A rejected query answers 200 with `errors`. Treating that as "no comments"
+                // hid a month of empty fetches after Detik lowered its page size limit.
                 if (! is_array($search)) {
-                    break;
+                    throw new RuntimeException('Detik comment API returned no result: '.($commentResponse->json('errors.0.message') ?? "HTTP {$commentResponse->status()}"));
                 }
 
                 $pageResults = is_array($search['hits']['results'] ?? null) ? $search['hits']['results'] : [];
@@ -279,7 +281,7 @@ class DetikAdapter extends AbstractHttpSourceAdapter
         return null;
     }
 
-    private function postCommentSearch(string $canonicalUrl, int $idArtikel, int $page, int $size = 20): Response
+    private function postCommentSearch(string $canonicalUrl, int $idArtikel, int $page, int $size = 10): Response
     {
         $host = (string) parse_url($canonicalUrl, PHP_URL_HOST);
         $origin = 'https://'.($host !== '' ? $host : 'www.detik.com');
